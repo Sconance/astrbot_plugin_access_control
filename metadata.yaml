@@ -1,7 +1,7 @@
 name: astrbot_plugin_access_control
 display_name: 消息访问控制
-desc: 通过 QQ 群号或官方群 OpenID 白名单、用户忽略名单、私聊开关和 @ 过滤，管理机器人响应范围并支持管理员指令
-version: 1.2.0
+desc: 通过平台限定群和用户身份、私聊白名单、按群规则、拦截日志与管理员指令管理机器人响应范围
+version: 1.4.0
 author: Sconance
 astrbot_version: ">=4.19.4"
 help: |

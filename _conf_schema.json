@@ -2,43 +2,166 @@
   "enabled": {
     "description": "启用访问控制",
     "type": "bool",
-    "hint": "关闭后不执行群聊、用户、私聊和 @ 过滤",
-    "default": false
+    "default": false,
+    "hint": "总开关；关闭后机器人完全不受本插件限制",
+    "show_key": false
+  },
+  "group_policy": {
+    "description": "群聊限制方式",
+    "type": "string",
+    "options": [
+      "不限制群",
+      "只允许指定群",
+      "只禁止指定群"
+    ],
+    "default": "只允许指定群",
+    "hint": "不限制群＝所有群都能用；只允许指定群＝仅记录在「允许使用的群」里的群能用；只禁止指定群＝记录在「禁止使用的群」里的群不能用",
+    "show_key": false
+  },
+  "allowed_groups": {
+    "description": "允许使用的群",
+    "type": "list",
+    "hint": "可下拉选择已加入的群，也可填群号或群 OpenID；留空则没有任何群可用",
+    "default": [],
+    "options": [],
+    "condition": {
+      "group_policy": "只允许指定群"
+    },
+    "show_key": false
+  },
+  "blocked_groups": {
+    "description": "禁止使用的群",
+    "type": "list",
+    "hint": "名单里的群不响应机器人，其他群不受影响",
+    "default": [],
+    "options": [],
+    "condition": {
+      "group_policy": "只禁止指定群"
+    },
+    "show_key": false
+  },
+  "user_policy": {
+    "description": "用户限制方式",
+    "type": "string",
+    "options": [
+      "不限制用户",
+      "只允许指定用户",
+      "只禁止指定用户"
+    ],
+    "default": "不限制用户",
+    "hint": "只允许指定用户＝白名单；只禁止指定用户＝黑名单；名单留空视为尚未配置，不会锁死",
+    "show_key": false
+  },
+  "allowed_users": {
+    "description": "允许使用的用户",
+    "type": "list",
+    "hint": "填 QQ号或用户 OpenID；留空则所有用户可用",
+    "default": [],
+    "condition": {
+      "user_policy": "只允许指定用户"
+    },
+    "show_key": false
+  },
+  "blocked_sender_qqs": {
+    "description": "禁止使用的用户",
+    "type": "list",
+    "hint": "填 QQ号或用户 OpenID；留空则黑名单不生效",
+    "default": [],
+    "condition": {
+      "user_policy": "只禁止指定用户"
+    },
+    "show_key": false
+  },
+  "admin_always_allowed": {
+    "description": "管理员始终可以使用",
+    "type": "bool",
+    "default": true,
+    "hint": "开启后 AstrBot 管理员不受群聊、用户和私聊名单限制",
+    "show_key": false
   },
   "allow_private": {
     "description": "允许私聊",
     "type": "bool",
-    "hint": "关闭后不处理私聊消息；用户黑名单仍优先检查",
-    "default": true
+    "default": true,
+    "hint": "关闭后私聊消息不再交给机器人处理",
+    "show_key": false
   },
-  "allowed_groups": {
-    "description": "允许使用机器人的群聊",
+  "allowed_private_senders": {
+    "description": "私聊白名单",
     "type": "list",
-    "hint": "每项填写 QQ 群号或 QQ 官方平台群 OpenID；访问控制开启时，留空将禁止所有群聊",
-    "default": []
-  },
-  "blocked_sender_enabled": {
-    "description": "启用用户黑名单",
-    "type": "bool",
-    "hint": "开启后忽略名单中用户的消息，适用于群聊和私聊",
-    "default": false
-  },
-  "blocked_sender_qqs": {
-    "description": "禁用的用户 QQ 号",
-    "type": "list",
-    "hint": "每项填写 QQ 号或 QQ 官方平台用户 OpenID；管理员可用“权限禁用 / 权限启用”管理",
-    "default": []
-  },
-  "blocked_at_enabled": {
-    "description": "启用 @ 对象过滤",
-    "type": "bool",
-    "hint": "群聊消息实际 @ 到下方指定 QQ 时，机器人不响应；不适用于私聊",
-    "default": false
+    "hint": "留空＝所有私聊用户都能用；填入后仅这些用户能私聊",
+    "default": [],
+    "show_key": false
   },
   "blocked_at_qq": {
-    "description": "屏蔽的 @ 对象 QQ 号",
+    "description": "屏蔽的 @ 对象",
+    "type": "list",
+    "hint": "消息里 @ 到这些对象时整条消息不处理；留空＝不启用；可批量导入",
+    "default": [],
+    "show_key": false
+  },
+  "platform_scope": {
+    "description": "适用机器人",
     "type": "string",
-    "hint": "只检测实际 @ 的 QQ 号，不匹配昵称或普通文字",
-    "default": ""
+    "options": [
+      "全部"
+    ],
+    "default": "全部",
+    "hint": "通常保持“全部”；只连接多个机器人时再限制",
+    "invisible": true,
+    "show_key": false
+  },
+  "blocked_sender_enabled": {
+    "description": "启用用户黑名单（自动）",
+    "type": "bool",
+    "default": false,
+    "hint": "由「用户限制方式」和「禁止使用的用户」自动推导，无需手动设置",
+    "invisible": true,
+    "show_key": false
+  },
+  "allowed_private_senders_enabled": {
+    "description": "私聊白名单开关（自动）",
+    "type": "bool",
+    "default": false,
+    "hint": "私聊白名单填了用户时自动启用，留空时自动关闭",
+    "invisible": true,
+    "show_key": false
+  },
+  "blocked_at_enabled": {
+    "description": "@ 对象过滤开关（自动）",
+    "type": "bool",
+    "default": false,
+    "hint": "「屏蔽的 @ 对象」填了内容时自动启用，留空时自动关闭",
+    "invisible": true,
+    "show_key": false
+  },
+  "group_rules": {
+    "description": "高级按群规则",
+    "type": "list",
+    "items": {},
+    "default": [],
+    "invisible": true,
+    "show_key": false
+  },
+  "operation_log": {
+    "type": "list",
+    "description": "管理员操作日志",
+    "default": [],
+    "invisible": true,
+    "show_key": false
+  },
+  "interception_stats": {
+    "type": "dict",
+    "description": "拦截统计",
+    "default": {},
+    "invisible": true,
+    "show_key": false
+  },
+  "interception_log": {
+    "type": "list",
+    "description": "最近拦截记录",
+    "default": [],
+    "invisible": true,
+    "show_key": false
   }
 }

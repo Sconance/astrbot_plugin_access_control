@@ -17,3 +17,7 @@ Thumbs.db
 *.log
 .idea/
 .vscode/
+
+# 工具缓存
+.ruff_cache/
+.pytest_cache/
