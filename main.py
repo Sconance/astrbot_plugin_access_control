@@ -1,3 +1,4 @@
+from copy import deepcopy
 from sys import maxsize
 import re
 
@@ -14,12 +15,73 @@ from astrbot.core.star.filter.event_message_type import EventMessageType
     "astrbot_plugin_access_control",
     "Sconance",
     "限制机器人响应范围，并允许管理员通过群命令维护用户权限",
-    "1.1.0",
+    "1.2.0",
 )
 class AccessControlPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
         self.config = config
+        self._sanitize_config()
+
+    def _sanitize_config(self):
+        """统一旧配置格式，移除空项、重复项和明显无效的 QQ/群号。"""
+        changed = False
+
+        if "enabled" not in self.config or not isinstance(self.config.get("enabled"), bool):
+            self.config["enabled"] = False
+            changed = True
+
+        for key, default in (
+            ("allow_private", True),
+            ("blocked_sender_enabled", False),
+            ("blocked_at_enabled", False),
+        ):
+            value = self.config.get(key, default)
+            if not isinstance(value, bool):
+                self.config[key] = default
+                changed = True
+
+        blocked = self._normalize_ids(
+            self.config.get("blocked_sender_qqs", []),
+            kind="sender",
+        )
+        if self.config.get("blocked_sender_qqs", []) != blocked:
+            self.config["blocked_sender_qqs"] = blocked
+            changed = True
+
+        allowed = self._normalize_ids(
+            self.config.get("allowed_groups", []),
+            kind="group",
+        )
+        if self.config.get("allowed_groups", []) != allowed:
+            self.config["allowed_groups"] = allowed
+            changed = True
+
+        blocked_at = str(self.config.get("blocked_at_qq", "")).strip()
+        if blocked_at and not self._valid_id(blocked_at, kind="at"):
+            blocked_at = ""
+        if self.config.get("blocked_at_qq", "") != blocked_at:
+            self.config["blocked_at_qq"] = blocked_at
+            changed = True
+
+        if changed:
+            self._save_config("初始化或迁移配置")
+
+    def _save_config(self, operation, snapshot=None):
+        """保存配置；失败时恢复内存快照并记录日志。"""
+        if snapshot is None:
+            snapshot = deepcopy(dict(self.config))
+        try:
+            self.config.save_config()
+            return True
+        except Exception:
+            try:
+                self.config.clear()
+                self.config.update(snapshot)
+            except Exception:
+                logger.exception("访问控制配置回滚失败")
+            logger.exception("访问控制配置保存失败：%s", operation)
+            return False
 
     @filter.event_message_type(EventMessageType.ALL, priority=maxsize - 5)
     async def permission_commands(self, event: AstrMessageEvent):
@@ -47,9 +109,12 @@ class AccessControlPlugin(Star):
                     "以上命令仅限 AstrBot 管理员使用。"
                 )
             else:
-                blocked = self._normalize_ids(self.config.get("blocked_sender_qqs", []))
-                enabled = self.config.get("enabled", True)
-                sender_enabled = self.config.get("blocked_sender_enabled", False)
+                blocked = self._normalize_ids(
+                    self.config.get("blocked_sender_qqs", []),
+                    kind="sender",
+                )
+                enabled = self.config.get("enabled") is True
+                sender_enabled = self.config.get("blocked_sender_enabled") is True
                 status = (
                     f"访问控制：{'开启' if enabled else '关闭'}\n"
                     f"用户黑名单：{'开启' if sender_enabled else '关闭'}"
@@ -73,30 +138,14 @@ class AccessControlPlugin(Star):
             and str(segment.qq) not in {"all", str(event.get_self_id())}
         ]
 
-        action = None
-        target_qq = at_targets[0] if at_targets else None
-        if plain_text in {"权限禁用", "禁用权限", "禁用"} and target_qq:
-            action = "disable"
-        elif plain_text in {"权限启用", "启用权限", "启用"} and target_qq:
-            action = "enable"
-        else:
-            match = re.fullmatch(
-                r"(?:权限)?(禁用|启用)\s*([1-9][0-9]{4,11})",
-                plain_text,
-            ) or re.fullmatch(
-                r"([1-9][0-9]{4,11})\s*(禁用)",
-                plain_text,
-            )
-            if match:
-                first, second = match.groups()
-                if first in {"禁用", "启用"}:
-                    action = "disable" if first == "禁用" else "enable"
-                    target_qq = second
-                else:
-                    target_qq = first
-                    action = "disable"
+        action, target_qq = self._parse_permission_command(
+            plain_text,
+            at_targets[0] if at_targets else None,
+        )
 
         if not action or not target_qq:
+            return
+        if not self._valid_id(target_qq, kind="sender"):
             return
 
         event.stop_event()
@@ -111,13 +160,17 @@ class AccessControlPlugin(Star):
             yield event.plain_result("不能禁用当前操作者；可以使用权限启用恢复自己的权限")
             return
 
-        blocked = self._normalize_ids(self.config.get("blocked_sender_qqs", []))
+        previous_config = deepcopy(dict(self.config))
+        blocked = self._normalize_ids(
+            self.config.get("blocked_sender_qqs", []),
+            kind="sender",
+        )
         was_blocked = target_qq in blocked
         changed = False
         if action == "disable":
             if not was_blocked:
                 blocked.append(target_qq)
-            if not self.config.get("blocked_sender_enabled", False):
+            if self.config.get("blocked_sender_enabled") is not True:
                 self.config["blocked_sender_enabled"] = True
                 changed = True
         else:
@@ -126,10 +179,17 @@ class AccessControlPlugin(Star):
             self.config["blocked_sender_qqs"] = blocked
             changed = True
         if changed:
-            self.config.save_config()
+            if not self._save_config("修改用户权限"):
+                try:
+                    self.config.clear()
+                    self.config.update(previous_config)
+                except Exception:
+                    logger.exception("访问控制用户权限回滚失败")
+                yield event.plain_result("权限修改保存失败，请查看日志或稍后重试")
+                return
 
         if action == "disable":
-            if not self.config.get("enabled", True):
+            if self.config.get("enabled") is not True:
                 response = " 已加入禁用名单；启用访问控制后生效"
             else:
                 response = " 已被禁用" if not was_blocked else " 已在禁用名单中"
@@ -141,24 +201,73 @@ class AccessControlPlugin(Star):
         ])
 
     @staticmethod
-    def _normalize_ids(values):
-        """统一编号格式，去掉空值和重复项，并保留原有顺序。"""
+    def _valid_id(value, kind="qq"):
+        text = str(value).strip()
+        if kind == "group":
+            return (
+                re.fullmatch(r"[1-9][0-9]{4,19}", text) is not None
+                or re.fullmatch(r"[A-Za-z0-9_-]{1,128}", text) is not None
+            )
+        if kind in {"sender", "at"}:
+            return (
+                re.fullmatch(r"[1-9][0-9]{4,10}", text) is not None
+                or re.fullmatch(r"[A-Za-z0-9_-]{1,128}", text) is not None
+            )
+        return re.fullmatch(r"[1-9][0-9]{4,10}", text) is not None
+
+    @classmethod
+    def _normalize_ids(cls, values, kind="qq"):
+        """统一编号格式，去掉空值、重复项和明显无效的编号。"""
+        if not isinstance(values, (list, tuple, set)):
+            return []
         return list(dict.fromkeys(
-            str(value).strip() for value in values
-            if value is not None and str(value).strip()
+            text
+            for value in values
+            if (text := str(value).strip()) and cls._valid_id(text, kind=kind)
         ))
+
+    @staticmethod
+    def _parse_permission_command(plain_text, at_target=None):
+        """解析管理员权限指令，支持 @ 成员和多种 QQ 号写法。"""
+        at_action_names = {
+            "权限禁用": "disable",
+            "禁用权限": "disable",
+            "禁用": "disable",
+            "权限启用": "enable",
+            "启用权限": "enable",
+            "启用": "enable",
+        }
+        if plain_text in at_action_names and at_target:
+            return at_action_names[plain_text], at_target
+
+        for pattern in (
+            r"(?:权限)?(禁用|启用)(?:权限)?\s*([1-9][0-9]{4,10})",
+            r"([1-9][0-9]{4,10})\s*(?:权限)?(禁用|启用)(?:权限)?",
+        ):
+            match = re.fullmatch(pattern, plain_text)
+            if not match:
+                continue
+            if len(match.groups()) == 2:
+                first, second = match.groups()
+                if first in {"禁用", "启用"}:
+                    action = "disable" if first == "禁用" else "enable"
+                    return action, second
+                action = "disable" if second == "禁用" else "enable"
+                return action, first
+        return None, None
 
     @filter.event_message_type(EventMessageType.ALL, priority=maxsize - 10)
     async def guard_messages(self, event: AstrMessageEvent):
         """检查发送者忽略名单、允许的群聊、私聊开关及屏蔽的 @ 对象；不符合规则时停止后续消息处理。"""
-        if not self.config.get("enabled", True):
+        if self.config.get("enabled") is not True:
             return
 
         group_id = str(event.get_group_id() or "")
 
-        if self.config.get("blocked_sender_enabled", False):
+        if self.config.get("blocked_sender_enabled") is True:
             blocked_senders = set(self._normalize_ids(
-                self.config.get("blocked_sender_qqs", [])
+                self.config.get("blocked_sender_qqs", []),
+                kind="sender",
             ))
             sender_id = str(event.get_sender_id() or "").strip()
             if sender_id and sender_id in blocked_senders:
@@ -168,18 +277,19 @@ class AccessControlPlugin(Star):
 
         # 私聊没有群号；此开关默认允许私聊继续交给其他功能插件处理。
         if not group_id:
-            if not self.config.get("allow_private", True):
+            if self.config.get("allow_private") is not True:
                 event.stop_event()
             return
 
         allowed_groups = set(self._normalize_ids(
-            self.config.get("allowed_groups", [])
+            self.config.get("allowed_groups", []),
+            kind="group",
         ))
         if group_id not in allowed_groups:
             event.stop_event()
             return
 
-        if not self.config.get("blocked_at_enabled", True):
+        if self.config.get("blocked_at_enabled") is not True:
             return
 
         blocked_qq = str(self.config.get("blocked_at_qq", "")).strip()
