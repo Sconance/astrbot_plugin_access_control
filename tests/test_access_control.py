@@ -16,7 +16,7 @@ Plugin = m.AccessControlPlugin
 BASE = {
     "enabled": True,
     "group_policy": "只允许指定群",
-    "allowed_groups": ["598876047"],
+    "allowed_groups": ["123456789"],
     "blocked_groups": [],
     "user_policy": "不限制用户",
     "allowed_users": [],
@@ -94,34 +94,34 @@ class NormalizeTests(unittest.TestCase):
 class GroupIdentityTests(unittest.TestCase):
     def test_group_label_matches_after_group_rename(self):
         plugin = make_plugin(
-            {"allowed_groups": ["全员鄂霸（598876047） · Snowluma"]},
-            {"全员鄂霸2.0（598876047） · Snowluma": "Snowluma:598876047"},
+            {"allowed_groups": ["示例群（123456789） · 示例平台"]},
+            {"示例群2.0（123456789） · 示例平台": "示例平台:123456789"},
         )
         plugin._sanitize_config()
-        self.assertEqual(plugin.config["allowed_groups"], ["全员鄂霸（598876047） · Snowluma"])
-        event = FakeEvent(group="598876047")
+        self.assertEqual(plugin.config["allowed_groups"], ["示例群（123456789） · 示例平台"])
+        event = FakeEvent(group="123456789")
         self.assertEqual(plugin._group_effective_action(event)[0], "allow")
         self.assertFalse(run_guard(plugin, event))
 
     def test_group_label_survives_missing_cache(self):
-        plugin = make_plugin({"allowed_groups": ["全员鄂霸（598876047） · Snowluma"]}, {})
+        plugin = make_plugin({"allowed_groups": ["示例群（123456789） · 示例平台"]}, {})
         plugin._sanitize_config()
-        self.assertEqual(plugin.config["allowed_groups"], ["全员鄂霸（598876047） · Snowluma"])
-        self.assertFalse(run_guard(plugin, FakeEvent(group="598876047")))
+        self.assertEqual(plugin.config["allowed_groups"], ["示例群（123456789） · 示例平台"])
+        self.assertFalse(run_guard(plugin, FakeEvent(group="123456789")))
 
     def test_group_not_in_whitelist_is_blocked(self):
-        plugin = make_plugin({"allowed_groups": ["598876047"]}, {})
-        event = FakeEvent(group="715696682")
+        plugin = make_plugin({"allowed_groups": ["123456789"]}, {})
+        event = FakeEvent(group="987654321")
         run_guard(plugin, event)
         self.assertTrue(event.stopped)
         self.assertEqual(plugin.config["interception_stats"]["group_policy_denied"], 1)
 
     def test_blocklist_policy_allows_unlisted_group(self):
         plugin = make_plugin(
-            {"group_policy": "只禁止指定群", "blocked_groups": ["715696682"]}, {}
+            {"group_policy": "只禁止指定群", "blocked_groups": ["987654321"]}, {}
         )
-        self.assertTrue(run_guard(plugin, FakeEvent(group="715696682")))
-        self.assertFalse(run_guard(plugin, FakeEvent(group="598876047")))
+        self.assertTrue(run_guard(plugin, FakeEvent(group="987654321")))
+        self.assertFalse(run_guard(plugin, FakeEvent(group="123456789")))
 
 
 class UserPolicyTests(unittest.TestCase):
@@ -136,7 +136,7 @@ class UserPolicyTests(unittest.TestCase):
             {},
         )
         self.assertFalse(run_guard(plugin, FakeEvent(sender="123456")))
-        self.assertFalse(run_guard(plugin, FakeEvent(sender="123456", group="598876047")))
+        self.assertFalse(run_guard(plugin, FakeEvent(sender="123456", group="123456789")))
 
     def test_private_whitelist_blocks_outsider(self):
         plugin = make_plugin(
@@ -153,19 +153,19 @@ class UserPolicyTests(unittest.TestCase):
         plugin = make_plugin(
             {"user_policy": "只允许指定用户", "allowed_users": ["111111"]}, {}
         )
-        self.assertTrue(run_guard(plugin, FakeEvent(sender="123456", group="598876047")))
-        self.assertFalse(run_guard(plugin, FakeEvent(sender="111111", group="598876047")))
+        self.assertTrue(run_guard(plugin, FakeEvent(sender="123456", group="123456789")))
+        self.assertFalse(run_guard(plugin, FakeEvent(sender="111111", group="123456789")))
 
     def test_user_blacklist_blocks_listed_sender(self):
         plugin = make_plugin(
             {"user_policy": "只禁止指定用户", "blocked_sender_qqs": ["123456"]}, {}
         )
-        self.assertTrue(run_guard(plugin, FakeEvent(sender="123456", group="598876047")))
-        self.assertFalse(run_guard(plugin, FakeEvent(sender="654321", group="598876047")))
+        self.assertTrue(run_guard(plugin, FakeEvent(sender="123456", group="123456789")))
+        self.assertFalse(run_guard(plugin, FakeEvent(sender="654321", group="123456789")))
 
     def test_admin_is_always_allowed(self):
         plugin = make_plugin({"user_policy": "只禁止指定用户", "blocked_sender_qqs": ["123456"]}, {})
-        event = FakeEvent(sender="123456", group="598876047", admin=True)
+        event = FakeEvent(sender="123456", group="123456789", admin=True)
         self.assertFalse(run_guard(plugin, event))
 
     def test_blacklist_applies_whenever_list_has_entries(self):
@@ -177,8 +177,8 @@ class UserPolicyTests(unittest.TestCase):
         # 名单非空即生效，不再依赖单独开关，也不偷偷改动用户策略
         self.assertTrue(plugin.config["blocked_sender_enabled"])
         self.assertEqual(plugin.config["user_policy"], "不限制用户")
-        self.assertTrue(run_guard(plugin, FakeEvent(sender="123456", group="598876047")))
-        self.assertFalse(run_guard(plugin, FakeEvent(sender="654321", group="598876047")))
+        self.assertTrue(run_guard(plugin, FakeEvent(sender="123456", group="123456789")))
+        self.assertFalse(run_guard(plugin, FakeEvent(sender="654321", group="123456789")))
 
     def test_blacklist_switch_without_entries_is_reset(self):
         plugin = make_plugin({"blocked_sender_enabled": True, "blocked_sender_qqs": []}, {})
@@ -215,10 +215,10 @@ class AtFilterTests(unittest.TestCase):
         plugin = make_plugin(
             {
                 "blocked_at_enabled": True,
-                "blocked_at_qq": "3560176896",
+                "blocked_at_qq": "555555",
                 "group_rules": [
                     {
-                        "group": "598876047",
+                        "group": "123456789",
                         "enabled": True,
                         "allow_group": "allow",
                         "blocked_at_enabled": False,
@@ -228,7 +228,7 @@ class AtFilterTests(unittest.TestCase):
             },
             {},
         )
-        event = FakeEvent(group="598876047", at="3560176896")
+        event = FakeEvent(group="123456789", at="555555")
         run_guard(plugin, event)
         self.assertTrue(event.stopped)
         self.assertEqual(plugin.config["interception_stats"]["last_reason"], "blocked_at")
@@ -239,15 +239,15 @@ class AtFilterTests(unittest.TestCase):
         )
         plugin._sanitize_config()
         self.assertEqual(plugin.config["blocked_at_qq"], ["111111", "222222"])
-        self.assertTrue(run_guard(plugin, FakeEvent(group="598876047", at="222222")))
-        self.assertFalse(run_guard(plugin, FakeEvent(group="598876047", at="333333")))
+        self.assertTrue(run_guard(plugin, FakeEvent(group="123456789", at="222222")))
+        self.assertFalse(run_guard(plugin, FakeEvent(group="123456789", at="333333")))
 
     def test_group_rule_can_add_at_targets(self):
         plugin = make_plugin(
             {
                 "group_rules": [
                     {
-                        "group": "598876047",
+                        "group": "123456789",
                         "enabled": True,
                         "allow_group": "allow",
                         "blocked_at_enabled": True,
@@ -257,14 +257,14 @@ class AtFilterTests(unittest.TestCase):
             },
             {},
         )
-        self.assertTrue(run_guard(plugin, FakeEvent(group="598876047", at="444444")))
+        self.assertTrue(run_guard(plugin, FakeEvent(group="123456789", at="444444")))
 
     def test_rule_blocked_sender_applies_when_policy_unrestricted(self):
         plugin = make_plugin(
             {
                 "group_rules": [
                     {
-                        "group": "598876047",
+                        "group": "123456789",
                         "enabled": True,
                         "allow_group": "allow",
                         "blocked_sender_enabled": True,
@@ -274,14 +274,14 @@ class AtFilterTests(unittest.TestCase):
             },
             {},
         )
-        self.assertTrue(run_guard(plugin, FakeEvent(group="598876047", sender="123456")))
+        self.assertTrue(run_guard(plugin, FakeEvent(group="123456789", sender="123456")))
 
 
 class SaveAndStatsTests(unittest.TestCase):
     def test_interception_saves_are_throttled(self):
         plugin = make_plugin({"allowed_groups": []}, {})
         for index in range(3):
-            run_guard(plugin, FakeEvent(group="715696682", sender=str(100000 + index)))
+            run_guard(plugin, FakeEvent(group="987654321", sender=str(100000 + index)))
         self.assertEqual(plugin.config.save_calls, 1)
         self.assertTrue(plugin._stats_dirty)
         plugin._flush_stats_if_dirty()
@@ -317,7 +317,7 @@ class SaveAndStatsTests(unittest.TestCase):
 
 class CommandTests(unittest.TestCase):
     def test_status_reports_group_and_platform_context(self):
-        plugin = make_plugin({"allowed_groups": ["598876047", "715696682"]}, {})
+        plugin = make_plugin({"allowed_groups": ["123456789", "987654321"]}, {})
         plugin.config["interception_stats"] = {
             "total": 4,
             "last_time": "2026-12-14T14:14:53",
@@ -331,17 +331,17 @@ class CommandTests(unittest.TestCase):
 
     def test_allow_group_command_updates_whitelist(self):
         plugin = make_plugin({"allowed_groups": []}, {})
-        event = FakeEvent(text="允许本群", group="598876047", admin=True)
+        event = FakeEvent(text="允许本群", group="123456789", admin=True)
         results = run_command(plugin, event)
         self.assertIn("已允许本群", results[0]["text"])
         self.assertEqual(len(plugin.config["allowed_groups"]), 1)
-        self.assertIn("598876047", plugin.config["allowed_groups"][0])
-        self.assertFalse(run_guard(plugin, FakeEvent(group="598876047")))
+        self.assertIn("123456789", plugin.config["allowed_groups"][0])
+        self.assertFalse(run_guard(plugin, FakeEvent(group="123456789")))
 
     def test_batch_disable_skips_self_and_operator(self):
         plugin = make_plugin({}, {})
         event = FakeEvent(
-            text="批量禁用 123456,654321,999999", sender="654321", group="598876047", admin=True
+            text="批量禁用 123456,654321,999999", sender="654321", group="123456789", admin=True
         )
         run_command(plugin, event)
         self.assertEqual(plugin.config["blocked_sender_qqs"], ["123456"])

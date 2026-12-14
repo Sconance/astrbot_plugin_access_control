@@ -125,7 +125,7 @@ class FakeEvent:
         sender="123456",
         group="",
         admin=False,
-        platform="Snowluma",
+        platform="示例平台",
         self_id="999999",
     ):
         self.text = text
