@@ -26,7 +26,6 @@ class AccessControlPlugin(Star):
     def _sanitize_config(self):
         """统一旧配置格式，移除空项、重复项和明显无效的 QQ/群号。"""
         changed = False
-        snapshot = deepcopy(dict(self.config))
 
         if "enabled" not in self.config or not isinstance(self.config.get("enabled"), bool):
             self.config["enabled"] = False
@@ -66,7 +65,7 @@ class AccessControlPlugin(Star):
             changed = True
 
         if changed:
-            self._save_config("初始化或迁移配置", snapshot=snapshot)
+            self._save_config("初始化或迁移配置")
 
     def _save_config(self, operation, snapshot=None):
         """保存配置；失败时恢复内存快照并记录日志。"""
@@ -114,8 +113,8 @@ class AccessControlPlugin(Star):
                     self.config.get("blocked_sender_qqs", []),
                     kind="sender",
                 )
-                enabled = self.config.get("enabled", True)
-                sender_enabled = self.config.get("blocked_sender_enabled", False)
+                enabled = self.config.get("enabled") is True
+                sender_enabled = self.config.get("blocked_sender_enabled") is True
                 status = (
                     f"访问控制：{'开启' if enabled else '关闭'}\n"
                     f"用户黑名单：{'开启' if sender_enabled else '关闭'}"
@@ -171,7 +170,7 @@ class AccessControlPlugin(Star):
         if action == "disable":
             if not was_blocked:
                 blocked.append(target_qq)
-            if not self.config.get("blocked_sender_enabled", False):
+            if self.config.get("blocked_sender_enabled") is not True:
                 self.config["blocked_sender_enabled"] = True
                 changed = True
         else:
@@ -190,7 +189,7 @@ class AccessControlPlugin(Star):
                 return
 
         if action == "disable":
-            if not self.config.get("enabled", True):
+            if self.config.get("enabled") is not True:
                 response = " 已加入禁用名单；启用访问控制后生效"
             else:
                 response = " 已被禁用" if not was_blocked else " 已在禁用名单中"
@@ -260,12 +259,12 @@ class AccessControlPlugin(Star):
     @filter.event_message_type(EventMessageType.ALL, priority=maxsize - 10)
     async def guard_messages(self, event: AstrMessageEvent):
         """检查发送者忽略名单、允许的群聊、私聊开关及屏蔽的 @ 对象；不符合规则时停止后续消息处理。"""
-        if not self.config.get("enabled", True):
+        if self.config.get("enabled") is not True:
             return
 
         group_id = str(event.get_group_id() or "")
 
-        if self.config.get("blocked_sender_enabled", False):
+        if self.config.get("blocked_sender_enabled") is True:
             blocked_senders = set(self._normalize_ids(
                 self.config.get("blocked_sender_qqs", []),
                 kind="sender",
@@ -278,7 +277,7 @@ class AccessControlPlugin(Star):
 
         # 私聊没有群号；此开关默认允许私聊继续交给其他功能插件处理。
         if not group_id:
-            if not self.config.get("allow_private", True):
+            if self.config.get("allow_private") is not True:
                 event.stop_event()
             return
 
@@ -290,7 +289,7 @@ class AccessControlPlugin(Star):
             event.stop_event()
             return
 
-        if not self.config.get("blocked_at_enabled", True):
+        if self.config.get("blocked_at_enabled") is not True:
             return
 
         blocked_qq = str(self.config.get("blocked_at_qq", "")).strip()

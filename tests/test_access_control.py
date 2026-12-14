@@ -97,6 +97,18 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(config["blocked_at_qq"], "")
         self.assertTrue(config.save_calls >= 1)
 
+    def test_migration_save_failure_keeps_sanitized_values(self):
+        config = m.AstrBotConfig({
+            "enabled": "yes",
+            "allowed_groups": ["12345", "bad!"],
+            "blocked_sender_qqs": ["123456", "bad!"],
+        })
+        config.save_error = RuntimeError("disk full")
+        m.AccessControlPlugin(object(), config)
+        self.assertFalse(config["enabled"])
+        self.assertEqual(config["allowed_groups"], ["12345"])
+        self.assertEqual(config["blocked_sender_qqs"], ["123456"])
+
 
 class AsyncBehaviorTests(unittest.TestCase):
     def plugin(self, **values):
