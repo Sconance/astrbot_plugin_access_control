@@ -14,7 +14,7 @@
   "allowed_groups": {
     "description": "允许使用机器人的群聊",
     "type": "list",
-    "hint": "每项填写一个 QQ 群号；访问控制开启时，留空将禁止所有群聊",
+    "hint": "每项填写 QQ 群号或 QQ 官方平台群 OpenID；访问控制开启时，留空将禁止所有群聊",
     "default": []
   },
   "blocked_sender_enabled": {
@@ -26,7 +26,7 @@
   "blocked_sender_qqs": {
     "description": "禁用的用户 QQ 号",
     "type": "list",
-    "hint": "每项填写一个 QQ 号；管理员可用“权限禁用 / 权限启用”管理",
+    "hint": "每项填写 QQ 号或 QQ 官方平台用户 OpenID；管理员可用“权限禁用 / 权限启用”管理",
     "default": []
   },
   "blocked_at_enabled": {
